@@ -1,0 +1,16 @@
+# Week 12 Answers
+
+1. **Compare polling, Server-Sent Events and WebSockets for the live seat count. Which would you pick if you could not install socket.io, and why?**
+   Polling repeatedly sends HTTP requests on a timer, which is simple but wastes bandwidth when nothing changes and always lags behind updates. Server-Sent Events (SSE) keep one normal HTTP connection open for one-way server-to-browser pushes with built-in automatic reconnection via the browser's `EventSource` API, whereas WebSockets open a full-duplex two-way channel that requires extra protocol/library handling. Without socket.io, I would pick Server-Sent Events because seat counts only flow from server to browser, and `EventSource` is built into browsers with automatic reconnection and works cleanly over standard HTTP.
+
+2. **Data is still changed only with HTTP requests. The socket only announces changes. Give two reasons for this design.**
+   First, HTTP already gives us all our existing validation, authentication guards, status codes (`201`, `400`, `403`, `409`), rate limiting, and error handling without duplicating that logic in WebSocket message handlers. Second, clients get a clear request-response confirmation that their booking succeeded or failed, while the socket stays a thin broadcast layer that can even fail or reconnect without risking data loss or inconsistent writes.
+
+3. **A forged token connects as anonymous. Which messages does it get, and which can it never get?**
+   Because `handleConnection` ignores an invalid token instead of disconnecting, the client stays connected and still receives public broadcast messages sent with `this.server.emit('seats', ...)`, which contain event seat counts (`eventId`, `booked`, `capacity`). Because token verification fails, the socket never joins any `user:<id>` room, so it can never receive private `'notification'` messages sent with `this.server.to(\`user:${userId}\`).emit(...)`.
+
+4. **The API runs on two servers behind a load balancer. Dara's booking is handled by server 1, and the organiser's socket is connected to server 2. What goes wrong, and what is the usual fix?**
+   By default, socket.io keeps rooms and connected sockets in each server's own memory, so calling `emit` on server 1 only reaches clients connected to server 1, and the organiser on server 2 misses both the seat update and the notification. The usual fix is to attach a shared pub/sub adapter (such as the Redis adapter for socket.io) so that when server 1 emits an event, it publishes the message to Redis and every API server forwards it to its own matching sockets.
+
+5. **The server restarts at 10:59 and the 11:00 reminder job never runs. What happens to the reminders? How would a job queue help?**
+   Because the cron job runs strictly in memory and only checks events starting between 23 and 24 hours from `now`, any events whose window fell during the missed 11:00 run will have moved past that window by 12:00 and will never receive a reminder. A persistent job queue (backed by Redis or a database, such as BullMQ) stores scheduled reminder jobs outside the process memory, so after a restart it still picks up missed or due jobs, retries failures, and can guarantee each event's reminder is sent once.
