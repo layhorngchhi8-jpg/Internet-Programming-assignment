@@ -1,0 +1,25 @@
+### Campus Print Queue API. Open in VS Code with the REST Client extension, or copy the curl lines.
+
+### Send a job: 202 Accepted at once, with Location: /jobs/1
+POST http://localhost:3000/jobs
+Content-Type: application/json
+
+{ "fileName": "lecture-notes.pdf", "pages": 6 }
+
+### All jobs, newest first
+GET http://localhost:3000/jobs
+
+### One job (ask again and again to see it move: that is polling)
+GET http://localhost:3000/jobs/1
+
+### Not valid: 400
+POST http://localhost:3000/jobs
+Content-Type: application/json
+
+{ "fileName": "", "pages": 99 }
+
+### Cancel a job that is still waiting (Part F): 204, or 409 if it already started
+DELETE http://localhost:3000/jobs/2
+
+### The live stream. REST Client waits for the end, so use a terminal instead:
+###   curl -N http://localhost:3000/jobs/stream
